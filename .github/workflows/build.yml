@@ -1,0 +1,55 @@
+name: Build GHEVNA
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  website:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -o -q GHEVNA*.zip -d app
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: app/frontend
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -o -q GHEVNA*.zip -d app
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+      - name: Build the app
+        working-directory: app/android
+        env:
+          OWNER: ${{ github.repository_owner }}
+          REPO: ${{ github.event.repository.name }}
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          URL="https://${OWNER,,}.github.io/${REPO}/"
+          gradle --no-daemon assembleDebug -PGHEVNA_START_URL="$URL"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ghevna-app
+          path: app/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
